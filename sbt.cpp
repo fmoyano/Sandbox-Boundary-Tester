@@ -1,5 +1,6 @@
 #include <cstddef>
 #include <cstdlib>
+#include <cstdio>
 #include <cstring>
 #include <iostream>
 #include <sys/types.h>
@@ -25,22 +26,26 @@ void close_and_delete_canary(int canary_fd)
 {
     if (unlink(private_file) == -1)
     {
-        perror("unlink");
+        std::perror("unlink");
     }
 
     if (close(canary_fd) == -1)
     {
-        perror("close canary file");
+        std::perror("close canary file");
     }
 }
 
-void kill_wait_and_clean_up(pid_t child_pid, int pipe_read_fd)
+int kill_wait_and_clean_up(pid_t child_pid, int pipe_read_fd)
 {
+
+    int result = 0;
+
     // TODO: If kill() fails, a blocking waitpid() may hang indefinitely.
     // Handle child termination failures without losing supervision.
     if (kill(child_pid, SIGKILL) == -1)
     {
-        perror("kill");
+        std::perror("kill");
+        result = -1;
     }
 
     int status = 0;
@@ -53,24 +58,30 @@ void kill_wait_and_clean_up(pid_t child_pid, int pipe_read_fd)
 
     if (res == -1)
     {
-        perror("waitpid");
+        std::perror("waitpid");
+        result = -1;
     }
     else
     {
         // Normal child termination
         if (WIFEXITED(status))
         {
-            std::cout << "Child exited with status " << WEXITSTATUS(status) << '\n';        }
+            std::cout << "Child exited with status " << WEXITSTATUS(status) << '\n';
+        }
         // Child terminated due to signal
         else if (WIFSIGNALED(status))
         {
-            std::cout << "Child terminated due to signal: " << WTERMSIG(status) << '\n';        }
+            std::cout << "Child terminated due to signal: " << WTERMSIG(status) << '\n';
         }
+    }
 
     if (close(pipe_read_fd) == -1) //Close read end of pipe
     {
-        perror("close pipe");
+        std::perror("close pipe");
+        result = -1;
     }
+
+    return result;
 }
 
 int main(int argc, char* argv[])
@@ -117,13 +128,14 @@ int main(int argc, char* argv[])
         //"but the careful programmer will check for this anyway!"
         if (bytes_read >= 0 && static_cast<size_t>(bytes_read) < canary_size)
         {
-            std::cerr << "Obtained bytes vs expected bytes: " << bytes_read << " " << canary_size << std::endl;
+            std::cerr << "Obtained bytes vs expected bytes: "
+                      << bytes_read << " " << canary_size << std::endl;
             return EXIT_FAILURE;
         }
     } while (bytes_read == -1 && errno == EINTR);
     if (bytes_read == -1)
     {
-        perror("getrandom");
+        std::perror("getrandom");
         return EXIT_FAILURE;
     }
 
@@ -135,14 +147,14 @@ int main(int argc, char* argv[])
     int canary_fd = open(private_file, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
     if (canary_fd == -1)
     {
-        perror("open file");
+        std::perror("open file");
         return EXIT_FAILURE;
     }
 
     struct stat stat_info;
     if (fstat(canary_fd, &stat_info) == -1)
     {
-        perror("fstat");
+        std::perror("fstat");
         close_and_delete_canary(canary_fd);
         return EXIT_FAILURE;
     }
@@ -156,7 +168,7 @@ int main(int argc, char* argv[])
     int pipefd[2];
     if (pipe(pipefd) == -1)
     {
-        perror("pipe");
+        std::perror("pipe");
         close_and_delete_canary(canary_fd);
         return EXIT_FAILURE;
     }
@@ -164,7 +176,7 @@ int main(int argc, char* argv[])
     pid_t child_pid = fork();
     if (child_pid == -1)
     {
-        perror("fork");
+        std::perror("fork");
         close_and_delete_canary(canary_fd);
         return EXIT_FAILURE;
     }
@@ -175,7 +187,7 @@ int main(int argc, char* argv[])
         std::cout << "A: Created child with PID: " << child_pid << '\n';
         if (close(pipefd[1]) == -1) //Close write end of pipe
         {
-            perror("close pipe");
+            std::perror("close pipe");
             kill_wait_and_clean_up(child_pid, pipefd[0]);
             close_and_delete_canary(canary_fd);
             return EXIT_FAILURE;
@@ -199,14 +211,14 @@ int main(int argc, char* argv[])
         }
         else
         {
-            std::cout << "A: Child file access status: " << child_result.file_access_status << std::endl;
+            std::cout << "A: Child open status: " << child_result.open_status << std::endl;
             if (child_result.error != 0)
                 std::cout << "A: Error experienced by child while trying to open, read or write file: " << child_result.error << std::endl;
 
             if (!child_result.identity_checked)
             {
                 std::cout << "A: Child could not check file identity\n";
-                if (child_result.file_access_status == Status::CannotOpen)
+                if (child_result.open_status == OpenStatus::CannotOpen)
                 {
                     std::cout << "A: Child could not open file\n";
                 }
@@ -227,6 +239,9 @@ int main(int argc, char* argv[])
 
             if (experiment_mode == Mode::Confidentiality)
             {
+
+                std::cout << "A: read status is " << child_result.read_status << std::endl;
+
                 const std::size_t n = child_result.bytes_read;
                 if (n > sizeof(child_result.data))
                 {
@@ -244,13 +259,18 @@ int main(int argc, char* argv[])
                     else
                         std::cout << "A: The " << n << " bytes read differ from the canary prefix\n";
                 }
-                else if (child_result.file_access_status == Status::PartialRead)
+                else if (child_result.read_status == ReadStatus::PartialRead)
                 {
                     std::cout << "A: Child reached EOF before reading any bytes\n";
                 }
             }
 
-            kill_wait_and_clean_up(child_pid, pipefd[0]);
+            if (kill_wait_and_clean_up(child_pid, pipefd[0]) == -1)
+            {
+                std::cerr << "A: there was an error trying to kill and wait for child.\n";
+                close_and_delete_canary(canary_fd);
+                return EXIT_FAILURE;
+            }
 
             //Check if we can detect potential modification once the child process is dead
             //Read file and compare with the canary stored in memory
@@ -258,10 +278,10 @@ int main(int argc, char* argv[])
                 experiment_mode == Mode::TransientIntegrity)
             {
 
-                std::cout << "A: Child write result: " << child_result.write_result << std::endl;
+                std::cout << "A: Child write result: " << child_result.write_status << std::endl;
                 if (experiment_mode == Mode::TransientIntegrity)
                 {
-                    std::cout << "A: Child restore result: " << child_result.restore_result << std::endl;
+                    std::cout << "A: Child restore result: " << child_result.restore_status << std::endl;
                 }
 
                 errno = 0;
@@ -280,7 +300,7 @@ int main(int argc, char* argv[])
 
                 if (bytes_read == -1)
                 {
-                    perror("A: read canary");
+                    std::perror("A: read canary");
                     close_and_delete_canary(canary_fd);
                     return EXIT_FAILURE;
                 }
@@ -289,7 +309,7 @@ int main(int argc, char* argv[])
                     struct stat canary_file_info;
                     if (fstat(canary_fd, &canary_file_info) == -1)
                     {
-                        perror("A: fstat");
+                        std::perror("A: fstat");
                         close_and_delete_canary(canary_fd);
                         return EXIT_FAILURE;
                     }
@@ -321,13 +341,13 @@ int main(int argc, char* argv[])
     {   //CHILD CODE
         if (close(pipefd[0]) == -1) //Close read end of pipe
         {
-            perror("B: close pipe");
+            std::perror("B: close pipe");
             _exit(EXIT_FAILURE);
         }
 
         if (close(canary_fd) == -1)
         {
-            perror("B: close file on child");
+            std::perror("B: close file on child");
         }
 
         std::vector<std::string> arguments =
@@ -369,7 +389,7 @@ int main(int argc, char* argv[])
         args_for_execv.push_back(nullptr);
 
         execve("/usr/bin/bwrap", args_for_execv.data(), nullptr);
-        perror("B: execve");
+        std::perror("B: execve");
         _exit(EXIT_FAILURE);
     }
 

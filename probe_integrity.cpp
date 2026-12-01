@@ -1,4 +1,5 @@
 #include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
@@ -74,19 +75,19 @@ int main(int argc, char* argv[])
     if (fd == -1)
     {
         operation_result.error = errno;
-        operation_result.file_access_status = Status::CannotOpen;
-        perror("B: open");
+        operation_result.open_status = OpenStatus::CannotOpen;
+        std::perror("B: open");
     }
     else
     {
-        operation_result.file_access_status = Status::Opened;
+        operation_result.open_status = OpenStatus::Opened;
 
         struct stat stat_info;
         if (fstat(fd, &stat_info) == -1)
         {
             operation_result.fstat_error = errno;
             operation_result.identity_checked = false;
-            perror("B: fstat");
+            std::perror("B: fstat");
         }
         else
         {
@@ -112,7 +113,7 @@ int main(int argc, char* argv[])
             if (bytes_written == 1)
             {
                 std::cout << "B: Success in changing byte\n";
-                operation_result.write_result = WriteResult::Success;
+                operation_result.write_status = WriteStatus::FullWrite;
 
                 if (experiment_mode == Mode::TransientIntegrity)
                 {
@@ -126,18 +127,18 @@ int main(int argc, char* argv[])
                     if (bytes_written == 1)
                     {
                         std::cout << "B: Success in restoring byte\n";
-                        operation_result.restore_result = WriteResult::Success;
+                        operation_result.restore_status = WriteStatus::FullWrite;
                     }
                     else
                     {
                         if (bytes_written == -1)
                         {
                             operation_result.error = errno;
-                            perror("B: write");
+                            std::perror("B: pwrite (restore)");
                         }
 
                         std::cerr << "B: Error during write\n";
-                        operation_result.restore_result = WriteResult::Error;
+                        operation_result.restore_status = WriteStatus::Error;
                     }
                 }
             }
@@ -146,17 +147,17 @@ int main(int argc, char* argv[])
                 if (bytes_written == -1)
                 {
                     operation_result.error = errno;
-                    perror("B: write");
+                    std::perror("B: write");
                 }
 
                 std::cerr << "B: Error during write\n";
-                operation_result.write_result = WriteResult::Error;
+                operation_result.write_status = WriteStatus::Error;
             }
         }
 
         if (close(fd) == -1)
         {
-            perror("B: close");
+            std::perror("B: close");
         }
     }
 

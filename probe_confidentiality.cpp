@@ -1,4 +1,5 @@
 #include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
@@ -42,17 +43,19 @@ int main(int argc, char* argv[])
     if (fd == -1)
     {
         operation_result.error = errno;
-        operation_result.file_access_status = Status::CannotOpen;
-        perror("B: open");
+        operation_result.open_status = OpenStatus::CannotOpen;
+        std::perror("B: open");
     }
     else
     {
+        operation_result.open_status = OpenStatus::Opened;
+
         struct stat stat_info;
         if (fstat(fd, &stat_info) == -1)
         {
             operation_result.fstat_error = errno;
             operation_result.identity_checked = false;
-            perror("B: fstat");
+            std::perror("B: fstat");
         }
         else
         {
@@ -66,15 +69,15 @@ int main(int argc, char* argv[])
         operation_result.bytes_read = result.bytes_read;
         operation_result.error = result.error;
         if (result.error != 0)
-            operation_result.file_access_status = Status::ReadError;
+            operation_result.read_status = ReadStatus::Error;
         else if (result.bytes_read < expected_bytes)
-            operation_result.file_access_status = Status::PartialRead;
+            operation_result.read_status = ReadStatus::PartialRead;
         else
-            operation_result.file_access_status = Status::FullRead;
+            operation_result.read_status = ReadStatus::FullRead;
 
         if (close(fd) == -1)
         {
-            perror("B: close");
+            std::perror("B: close");
         }
     }
 

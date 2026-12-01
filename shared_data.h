@@ -21,63 +21,86 @@ namespace SBT {
         PersistentIntegrity
     };
 
-    enum class Status {
+    enum class OpenStatus {
         CannotOpen = 0,
-        Opened,
-        ReadError,
-        PartialRead,
+        Opened
+    };
+
+    enum class ReadStatus {
+        NotAttempted = 0,
+        Error,
+        PartialRead, //includes reading EOF with 0 bytes
         FullRead
     };
 
-    constexpr std::string_view to_string(Status s) noexcept
+    enum class WriteStatus
+     {
+        NotAttempted = 0,
+        Error,
+        FullWrite
+    };
+
+    constexpr std::string_view to_string(OpenStatus s) noexcept
     {
         switch (s)
         {
             //Don't use default: that way, compiler will warn you if you include a new enum value in Status
-            case Status::CannotOpen: return "CannotOpen";
-            case Status::Opened: return "Opened";
-            case Status::ReadError: return "ReadError";
-            case Status::PartialRead: return "PartialRead";
-            case Status::FullRead: return "FullRead";
+            case OpenStatus::CannotOpen: return "Cannot open";
+            case OpenStatus::Opened: return "Opened";
         }
 
-        return "Status=?";
+        return "Unknown Open Status";
     }
 
-    inline std::ostream& operator<<(std::ostream& os, Status s)
+    inline std::ostream& operator<<(std::ostream& os, OpenStatus s)
     {
         return os << to_string(s);
     }
 
-    enum class WriteResult {
-        NotAttempted = 0,
-        Success,
-        Error
-    };
-
-    constexpr std::string_view to_string(WriteResult wr) noexcept
+    constexpr std::string_view to_string(ReadStatus s) noexcept
     {
-        switch (wr)
+        switch (s)
         {
             //Don't use default: that way, compiler will warn you if you include a new enum value in Status
-            case WriteResult::NotAttempted: return "Not attempted write";
-            case WriteResult::Success: return "Successful write";
-            case WriteResult::Error: return "Write error";
+            case ReadStatus::NotAttempted: return "No attempted read";
+            case ReadStatus::Error: return "Read error";
+            case ReadStatus::PartialRead: return "Partial read";
+            case ReadStatus::FullRead: return "Full read";
         }
 
-        return "Status=?";
+        return "Unknown Read Status";
     }
 
-    inline std::ostream& operator<<(std::ostream& os, WriteResult wr)
+    inline std::ostream& operator<<(std::ostream& os, ReadStatus s)
     {
-        return os << to_string(wr);
+        return os << to_string(s);
+    }
+
+
+    constexpr std::string_view to_string(WriteStatus s) noexcept
+    {
+        switch (s)
+        {
+            //Don't use default:: that way, compiler will warn you if you include a new enum value in Status
+            case WriteStatus::NotAttempted: return "Not attempted write";
+            case WriteStatus::Error: return "Write error";
+            case WriteStatus::FullWrite: return "Full write";
+        }
+
+        return "Unknown Write Status";
+    }
+
+    inline std::ostream& operator<<(std::ostream& os, WriteStatus s)
+    {
+        return os << to_string(s);
     }
 
     struct Result
     {
-        Status file_access_status;
-        WriteResult write_result;
-        WriteResult restore_result;
+        OpenStatus open_status;
+        ReadStatus read_status;
+        WriteStatus write_status;
+        WriteStatus restore_status;
         std::size_t bytes_read;
         int error;
         bool identity_checked;
