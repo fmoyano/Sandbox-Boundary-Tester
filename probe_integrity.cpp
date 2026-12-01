@@ -147,7 +147,7 @@ int main(int argc, char* argv[])
                 if (bytes_written == -1)
                 {
                     operation_result.error = errno;
-                    std::perror("B: write");
+                    std::perror("B: pwrite (modify)");
                 }
 
                 std::cerr << "B: Error during write\n";

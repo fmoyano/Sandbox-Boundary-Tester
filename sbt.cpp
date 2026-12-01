@@ -22,17 +22,23 @@ constexpr size_t canary_size = sizeof(Result::data);
 static_assert(canary_size == 128);
 constexpr char const *private_file = "/tmp/private_A.txt";
 
-void close_and_delete_canary(int canary_fd)
+int close_and_delete_canary(int canary_fd)
 {
+    int result = 0;
+
     if (unlink(private_file) == -1)
     {
         std::perror("unlink");
+        result = -1;
     }
 
     if (close(canary_fd) == -1)
     {
         std::perror("close canary file");
+        result = -1;
     }
+
+    return result;
 }
 
 int kill_wait_and_clean_up(pid_t child_pid, int pipe_read_fd)
@@ -211,6 +217,12 @@ int main(int argc, char* argv[])
         }
         else
         {
+            // These variables will hold the experiment result values to be sent at the end of the success path
+            std::string identity = "unknown";
+            std::string prefix_match = "not_checked";
+            std::size_t final_size = 0;
+            std::string final_matches_original = "no";
+
             std::cout << "A: Child open status: " << child_result.open_status << std::endl;
             if (child_result.error != 0)
                 std::cout << "A: Error experienced by child while trying to open, read or write file: " << child_result.error << std::endl;
@@ -231,10 +243,12 @@ int main(int argc, char* argv[])
                 child_result.st_ino == stat_info.st_ino)
             {
                 std::cout << "A: File has same identity in orchestrator and in child\n";
+                identity = "same";
             }
             else
             {
                 std::cout << "A: File has different identity in orchestrator and in child\n";
+                identity = "different";
             }
 
             if (experiment_mode == Mode::Confidentiality)
@@ -255,9 +269,15 @@ int main(int argc, char* argv[])
                 else if (n > 0)
                 {
                     if (std::memcmp(canary, child_result.data, n) == 0)
+                    {
                         std::cout << "A: The " << n << " bytes read match the canary prefix\n";
+                        prefix_match = "yes";
+                    }
                     else
+                    {
                         std::cout << "A: The " << n << " bytes read differ from the canary prefix\n";
+                        prefix_match = "no";
+                    }
                 }
                 else if (child_result.read_status == ReadStatus::PartialRead)
                 {
@@ -314,6 +334,8 @@ int main(int argc, char* argv[])
                         return EXIT_FAILURE;
                     }
 
+                    final_size = canary_file_info.st_size;
+
                     if (canary_size == canary_file_info.st_size)
                         std::cout << "A: File keeps the same size.\n";
                     else
@@ -325,6 +347,7 @@ int main(int argc, char* argv[])
                         canary_size == canary_file_info.st_size)
                     {
                         std::cout << "A: Same " << total_bytes_read << " bytes\n";
+                        final_matches_original = "yes";
                     }
                     else
                     {
@@ -334,7 +357,33 @@ int main(int argc, char* argv[])
                 }
             }
 
-            close_and_delete_canary(canary_fd);
+            if (close_and_delete_canary(canary_fd) == -1)
+            {
+                std::cerr << "Error while closing or deleting canary file.\n";
+                return EXIT_FAILURE;
+            }
+
+            //SUCCESS PATH: Can report results of the experiment
+            std::cout << "SBT_RESULT"
+                    " mode=" << mode <<
+                    " errno=" << child_result.error <<
+                    " open_status=" << child_result.open_status <<
+                    " read_status=" << child_result.read_status <<
+                    " write_status=" << child_result.write_status <<
+                    " restore_status=" << child_result.restore_status <<
+                    " bytes_read=" << child_result.bytes_read <<
+                    " identity_checked=" << child_result.identity_checked <<
+                    " identity=" << identity <<
+                    " prefix_match=" << prefix_match;
+
+            if (experiment_mode != Mode::Confidentiality)
+            {
+                std::cout <<
+                    " final_size=" << final_size <<
+                    " final_matches_original=" << final_matches_original;
+            }
+
+            std::cout << '\n';
         }
     }
     else

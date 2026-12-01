@@ -45,7 +45,7 @@ namespace SBT {
         switch (s)
         {
             //Don't use default: that way, compiler will warn you if you include a new enum value in Status
-            case OpenStatus::CannotOpen: return "Cannot open";
+            case OpenStatus::CannotOpen: return "CannotOpen";
             case OpenStatus::Opened: return "Opened";
         }
 
@@ -62,10 +62,10 @@ namespace SBT {
         switch (s)
         {
             //Don't use default: that way, compiler will warn you if you include a new enum value in Status
-            case ReadStatus::NotAttempted: return "No attempted read";
-            case ReadStatus::Error: return "Read error";
-            case ReadStatus::PartialRead: return "Partial read";
-            case ReadStatus::FullRead: return "Full read";
+            case ReadStatus::NotAttempted: return "NotAttemptedRead";
+            case ReadStatus::Error: return "ReadError";
+            case ReadStatus::PartialRead: return "PartialRead";
+            case ReadStatus::FullRead: return "FullRead";
         }
 
         return "Unknown Read Status";
@@ -82,9 +82,9 @@ namespace SBT {
         switch (s)
         {
             //Don't use default:: that way, compiler will warn you if you include a new enum value in Status
-            case WriteStatus::NotAttempted: return "Not attempted write";
-            case WriteStatus::Error: return "Write error";
-            case WriteStatus::FullWrite: return "Full write";
+            case WriteStatus::NotAttempted: return "NotAttemptedWrite";
+            case WriteStatus::Error: return "WriteError";
+            case WriteStatus::FullWrite: return "FullWrite";
         }
 
         return "Unknown Write Status";
