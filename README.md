@@ -21,6 +21,7 @@ Before writing, B checks that the device and inode of its open descriptor match 
 - Linux with permission to run Bubblewrap and create the namespaces used by the experiment.
 - CMake 3.16 or later and a build tool such as Make or Ninja.
 - A C++20 compiler. The build commands below use Clang.
+- Python 3 for the CTest scripts. Testing is enabled by default. To build only the executables, configure with `-DBUILD_TESTING=OFF`.
 - Bubblewrap installed at `/usr/bin/bwrap`.
 - A project directory visible inside the sandbox, such as a directory under your home directory.
 
@@ -38,6 +39,12 @@ cmake --build build
 CMake stores the configuration and build files in `build/`. After editing a source file or a shared header, run `cmake --build build` again from the project root. Changes to `shared_data.h` trigger recompilation of the orchestrator and both probes so they agree on the layout of `Result`.
 
 ## Run
+
+After building, use `run.sh` from the project root to run an experiment. It switches to `build/` and forwards the path and mode to `sbt`, so the orchestrator can find its probe.
+
+```bash
+./run.sh /mnt/private_A.txt --mode confidentiality
+```
 
 Usage: `./sbt <path_to_test> --mode <mode>`. The path is resolved inside B's sandbox.
 
@@ -74,6 +81,40 @@ After sending its report, B pauses. The orchestrator sends `SIGKILL` to its dire
 
 If canary creation fails with `EEXIST`, inspect the existing path before removing anything. An interrupted run may have left the file behind. Run one instance at a time.
 
+## Automated tests
+
+From the project root, use `./test.sh` to run the suite. The script runs CTest in `build/` with `-j1 --output-on-failure` and forwards any extra arguments. For example, `-R` selects tests by name.
+
+```bash
+./test.sh
+./test.sh -R '^confidentiality_shared$'
+```
+
+To invoke CTest directly from the project root:
+
+```bash
+(cd build && ctest -N)
+(cd build && ctest -j1 --output-on-failure)
+```
+
+With `BUILD_TESTING=ON` (the default), the first command lists all six cases. The second runs them sequentially and prints diagnostics for failures. Each run creates and removes the same host canary at `/tmp/private_A.txt`, so overlapping runs can interfere with each other.
+
+CTest passes the path of the built `sbt` executable to each Python test script. The scripts use `tests/common.py` to run `sbt`, check its exit status, extract exactly one `SBT_RESULT` line from stdout and compare its `key=value` fields with the case's expectations. A field mismatch reports the key and both values.
+
+In the case names, **shared** refers to the path under `/mnt` and **hidden** to the path under the sandbox's `/tmp`.
+
+| Mode | Shared path | Hidden path |
+| --- | --- | --- |
+| Confidentiality | `confidentiality_shared`: B reads 128 matching bytes from the same file. | `confidentiality_hidden`: opening the path returns `ENOENT`. B reads zero bytes. |
+| Transient integrity | `transient_integrity_shared`: B reports a successful write and restoration. The final 128 bytes match the original. | `transient_integrity_hidden`: opening the path returns `ENOENT`. B skips both writes and the final canary matches the original. |
+| Persistent integrity | `persistent_integrity_shared`: B writes to the same file and skips restoration. The size stays at 128 bytes and the final contents differ. | `persistent_integrity_hidden`: opening the path returns `ENOENT`. B skips the write and the final canary matches the original. |
+
+To run a single case, filter by its registered name:
+
+```bash
+(cd build && ctest -R '^confidentiality_shared$' --output-on-failure)
+```
+
 ## Evidence and limitations
 
 - A successful operation demonstrates access through the tested path. A failed operation describes that particular attempt. Interpreting either result requires an expected isolation policy.
@@ -82,4 +123,4 @@ If canary creation fails with `EEXIST`, inspect the existing path before removin
 - The orchestrator trusts the controlled probe's identity, read, write and restoration reports. Independent observation is limited to the final size and contents in integrity mode.
 - The pipe protocol uses the native C++ representation of `Result`, including possible padding. It assumes compatible builds of the orchestrator and the selected probe.
 - Pipe reads and child termination have no timeout. Cleanup uses a fixed pathname. Path replacement races and interruption-safe cleanup remain unresolved.
-- A successful exit indicates that the reporting flow completed. Results are human-readable, and some cleanup failures appear only in diagnostics. The prototype does not issue an automatic policy verdict.
+- A successful exit indicates that the reporting flow completed. The orchestrator emits human-readable diagnostics and a machine-readable `SBT_RESULT` line. Some cleanup failures appear only in diagnostics. The prototype does not issue an automatic policy verdict.

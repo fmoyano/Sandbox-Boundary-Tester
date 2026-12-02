@@ -23,6 +23,40 @@ if(BUILD_TESTING)
         COMMAND "${Python3_EXECUTABLE}"
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/confidentiality_shared.py"
                 "$<TARGET_FILE:sbt>"
-                "$<TARGET_FILE:probe_confidentiality>"
+    )
+
+    add_test(
+        NAME confidentiality_hidden
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/confidentiality_hidden.py"
+                "$<TARGET_FILE:sbt>"
+    )
+
+    add_test(
+        NAME transient_integrity_shared
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/transient_integrity_shared.py"
+                "$<TARGET_FILE:sbt>"
+    )
+
+    add_test(
+        NAME transient_integrity_hidden
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/transient_integrity_hidden.py"
+                "$<TARGET_FILE:sbt>"
+    )
+
+    add_test(
+        NAME persistent_integrity_shared
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/persistent_integrity_shared.py"
+                "$<TARGET_FILE:sbt>"
+    )
+
+    add_test(
+        NAME persistent_integrity_hidden
+        COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/persistent_integrity_hidden.py"
+                "$<TARGET_FILE:sbt>"
     )
 endif()
